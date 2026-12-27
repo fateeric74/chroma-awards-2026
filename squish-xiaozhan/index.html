@@ -45,12 +45,12 @@ ITEMS.forEach((it,i)=>{const d=document.createElement('div');d.className='card';
  d.innerHTML='<img src="'+it.imgs[0]+'"><div class="nm">'+it.n+'</div><div class="tg"><span>'+it.t+'</span></div>';
  d.onclick=()=>open(i);grid.appendChild(d);});
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),S=720;
-let cur=0,presses=0,imgs=[],masks=[],shards=[],rings=[],shake=0,AC=null,holding=false,holdPos=null,lastHold=0,granules=[],pulpSeed=Math.random()*100,tmps=[];
+let cur=0,presses=0,imgs=[],masks=[],rings=[],shake=0,AC=null,holding=false,holdPos=null,lastHold=0,pulpSeed=Math.random()*100,tmps=[];
 function mkMask(){const c=document.createElement('canvas');c.width=c.height=S;return c;}
 function stageOf(p,n){ // thresholds across 28 presses
  const th=n===8?[0,4,8,12,16,19,22,25]:[0,10,19];
  let s=0;th.forEach((t,i)=>{if(p>=t)s=i;});return Math.min(s,n-1);}
-function open(i){cur=i;presses=0;shards=[];rings=[];granules=[];holding=false;pulpSeed=Math.random()*100;
+function open(i){cur=i;presses=0;rings=[];holding=false;pulpSeed=Math.random()*100;
  document.getElementById('play').classList.add('on');
  const it=ITEMS[i];
  document.getElementById('title').textContent=it.n;
@@ -73,7 +73,7 @@ function render(){
  if(imgs[deep].complete){
    if(pulp<=0){ctx.drawImage(imgs[deep],0,0,S,S);}
    else{ // 动态碎浆: 横条错位流动, 永不定格
-     const t=performance.now()/1000,amp=4+pulp*14,strip=18;
+     const t=performance.now()/1000+presses*0.12,amp=4+pulp*14+Math.min(10,Math.log1p(Math.max(0,presses-30))*3),strip=18;
      for(let y=0;y<S;y+=strip){
        const off=Math.sin(t*1.7+y*0.021+pulpSeed)*amp+Math.sin(t*0.6+y*0.008)*amp*0.6;
        ctx.drawImage(imgs[deep],0,y/S*imgs[deep].height,imgs[deep].width,strip/S*imgs[deep].height,off,y,S,strip+1);
@@ -96,12 +96,6 @@ function render(){
    for(let m=L;m<n;m++)tc.drawImage(masks[m],0,0);
    ctx.drawImage(tmp,0,0);
  }
- // shards
- shards.forEach(s=>{ctx.fillStyle=s.c;ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.r);
-   ctx.fillRect(-s.w/2,-s.h/2,s.w,s.h);ctx.restore();});
- // 浆中颗粒翻滚 (持续动态, 不定型)
- granules.forEach(g=>{ctx.fillStyle=g.c;ctx.globalAlpha=0.75;ctx.beginPath();
-   ctx.arc(g.x,g.y,g.r,0,7);ctx.fill();ctx.globalAlpha=1;});
  // pressure rings (crispy-squishy-pro 击穿压力环机制)
  rings.forEach(r=>{ctx.strokeStyle='rgba(255,250,240,'+(0.55*(1-r.t))+')';
    ctx.lineWidth=3;ctx.beginPath();ctx.arc(r.x,r.y,20+r.t*90,0,7);ctx.stroke();});
@@ -120,7 +114,6 @@ function crunch(x01,hard){
   if(pan){pan.pan.value=x01*1.4-0.7;g.connect(pan);pan.connect(AC.destination);}
   else g.connect(AC.destination);
   src.start(t);}catch(e){}}
-const PALETTE=['#c96f2e','#8a5a33','#e0a458','#6e4525','#d98e4a','#f0d0a0'];
 function press(x,y,amt){
  amt=amt||1;presses+=amt;
  const n=imgs.length,st=stageOf(presses-1,n);
@@ -135,18 +128,9 @@ function press(x,y,amt){
  for(let i=0;i<6;i++){const a=Math.random()*Math.PI*2,l=R*(0.55+Math.random()*0.4);
    mc.beginPath();mc.moveTo(x,y);
    mc.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);mc.stroke();}
- // shards burst (四态碎壳剥离机制)
- for(let i=0;i<Math.round(8*amt);i++){const a=Math.random()*Math.PI*2,v=2+Math.random()*6;
-   shards.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,w:3+Math.random()*6,
-     h:2+Math.random()*4,r:Math.random()*3,vr:(Math.random()-.5)*0.4,
-     c:PALETTE[(Math.random()*PALETTE.length)|0],life:1});}
  rings.push({x,y,t:0});shake=6;
  crunch(x/S,Math.min(1,presses/30));
  if(navigator.vibrate)navigator.vibrate(18);
- if(presses>12){for(let i=0;i<3;i++)granules.push({x:x+(Math.random()-.5)*160,y:y+(Math.random()-.5)*160,
-   vx:(Math.random()-.5)*1.2,vy:(Math.random()-.5)*1.2,r:2+Math.random()*5,
-   c:PALETTE[(Math.random()*PALETTE.length)|0]});}
- if(granules.length>140)granules.splice(0,granules.length-140);
  guide();render();}
 function pos(e){const r=cv.getBoundingClientRect();
  const t=e.touches?e.touches[0]:e;
@@ -166,13 +150,9 @@ document.getElementById('next').onclick=()=>open((cur+1)%ITEMS.length);
 (function tick(){requestAnimationFrame(tick);
  let dirty=false;
  const now=performance.now();
- if(holding&&holdPos&&now-lastHold>=130){lastHold=now;
-   press(holdPos[0]+(Math.random()-.5)*36,holdPos[1]+(Math.random()-.5)*36,0.35);}
- granules.forEach(g=>{g.x+=g.vx+Math.sin(now/700+g.r)*0.5;g.y+=g.vy+Math.cos(now/800+g.r)*0.5;
-   if(g.x<30||g.x>S-30)g.vx*=-1;if(g.y<30||g.y>S-30)g.vy*=-1;dirty=true;});
+ if(holding&&holdPos&&now-lastHold>=110){lastHold=now;
+   press(holdPos[0]+(Math.random()-.5)*36,holdPos[1]+(Math.random()-.5)*36,0.5);}
  if(presses>14)dirty=true; // 浆面持续流动
- shards=shards.filter(s=>s.life>0);
- shards.forEach(s=>{s.x+=s.vx;s.y+=s.vy;s.vy+=0.35;s.r+=s.vr;s.life-=0.03;dirty=true;});
  rings=rings.filter(r=>r.t<1);rings.forEach(r=>{r.t+=0.06;dirty=true;});
  if(shake>0){shake*=0.7;if(shake<0.3)shake=0;dirty=true;}
  if(dirty&&document.getElementById('play').classList.contains('on'))render();})();
